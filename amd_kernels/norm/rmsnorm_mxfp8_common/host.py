@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the amd-kernels project
-"""RMSNorm + MXFP8 (routed by hidden, ``_ROUTES``) and the dual RMSNorm, q to MXFP8 and kv to bf16 (routed by
-(q dim, kv dim), ``_DUAL``)."""
+"""RMSNorm + MXFP8 (routed by hidden, ``_ROUTES``), the residual add + RMSNorm + MXFP8 (routed by hidden, ``_ADD``)
+and the dual RMSNorm, q to MXFP8 and kv to bf16 (routed by (q dim, kv dim), ``_DUAL``)."""
 
 from amd_kernels.routes import Routes, check, first
 
 _ROUTES = Routes("rmsnorm_mxfp8", {5120: "amd_kernels.norm.rmsnorm_mxfp8_h5120"})
+_ADD = Routes("add_rmsnorm_mxfp8", {6144: "amd_kernels.norm.add_rmsnorm_mxfp8_h6144"})
 _DUAL = Routes("rmsnorm_dual_mxfp8", {(1280, 512): "amd_kernels.norm.rmsnorm_dual_mxfp8_q1280_kv512"},
                ("q_dim", "kv_dim"))
 
@@ -35,6 +36,33 @@ def rmsnorm_mxfp8(x, weight, eps, **kwargs):
 
 def warmup_rmsnorm_mxfp8(hidden: int, device=None) -> None:
     _ROUTES.package(hidden).warmup_rmsnorm_mxfp8(device)
+
+
+def add_rmsnorm_mxfp8_shapes() -> frozenset:
+    """Hidden sizes."""
+    return _ADD.shapes()
+
+
+def add_rmsnorm_mxfp8_blocker(x, residual, weight=None, eps=None, *, x2=None, **kwargs) -> str | None:
+    """None when a package serves the residual add + RMSNorm + MXFP8 quant of ``x`` [rows, hidden] bf16 (``x2``: a
+    second addend)."""
+    if x.dim() != 2 or residual.dim() != 2 or (x2 is not None and x2.dim() != 2):
+        return "add_rmsnorm_mxfp8: x, x2 and residual must be [rows, hidden]"
+    if residual.shape != x.shape or (x2 is not None and x2.shape != x.shape):
+        return "add_rmsnorm_mxfp8: x, x2 and residual must have one shape"
+    tensors = (x, residual) + (() if weight is None else (weight,)) + (() if x2 is None else (x2,))
+    return first(_ADD.blocker(x.shape[1]), bf16("add_rmsnorm_mxfp8", *tensors))
+
+
+def add_rmsnorm_mxfp8(x, residual, weight, eps, **kwargs):
+    """``(codes, scales, residual_out, y)``: ``residual_out = (x [+ x2]) + residual`` and RMSNorm(residual_out) * weight
+    quantized to MXFP8 (and in bf16 with ``write_y``); keywords as the shape package's ``add_rmsnorm_mxfp8``."""
+    check(add_rmsnorm_mxfp8_blocker(x, residual, weight, x2=kwargs.get("x2")))
+    return _ADD.package(x.shape[1]).add_rmsnorm_mxfp8(x, residual, weight, eps, **kwargs)
+
+
+def warmup_add_rmsnorm_mxfp8(hidden: int, device=None) -> None:
+    _ADD.package(hidden).warmup_add_rmsnorm_mxfp8(device)
 
 
 def rmsnorm_dual_mxfp8_shapes() -> frozenset:

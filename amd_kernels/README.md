@@ -323,6 +323,8 @@ A walkthrough of the contract and of adding a kernel: [`docs/op_entries.md`](../
 - [`norm/gemma_rmsnorm_bf16_mxfp8_h6144`](norm/gemma_rmsnorm_bf16_mxfp8_h6144/README.md): Gemma RMSNorm to
   bf16-rounded MXFP8.
 - [`norm/rmsnorm_mxfp8_h5120`](norm/rmsnorm_mxfp8_h5120/README.md): RMSNorm + MXFP8 quant, H 5120.
+- [`norm/add_rmsnorm_mxfp8_h6144`](norm/add_rmsnorm_mxfp8_h6144/README.md): residual add (one or two addends) +
+  RMSNorm + MXFP8 quant, H 6144, optionally with the bf16 normed row.
 - [`norm/rmsnorm_dual_mxfp8_q1280_kv512`](norm/rmsnorm_dual_mxfp8_q1280_kv512/README.md): dual RMSNorm: q row to
   MXFP8, kv row to bf16.
 - [`norm/mhc_post_pre_rmsnorm_h5120`](norm/mhc_post_pre_rmsnorm_h5120/README.md): mHC seam in one launch: post-mix,
